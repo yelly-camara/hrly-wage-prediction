@@ -1,4 +1,6 @@
-fastapi
-uvicorn
-catboost
-pandas
+catboost==1.2.10
+fastapi==0.165.0
+numpy==2.5.5
+pandas==3.1.1
+pydantic==2.14.4
+uvicorn==0.54.0
