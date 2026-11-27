@@ -8,8 +8,8 @@ from fastapi.responses import RedirectResponse
 
 app = FastAPI(
     title="Canadian Hourly Wage Predictor",
-    description="Trained on Statistics Canada Labour Force Survey Microdata Files",
-    version="1.0"
+    description="Predictions are based on Labour Force Survey data from 2022 onward. Because wages have risen since then, predictions for 2026 are about 8% too low on average. Predictions are less accurate for older workers, men, and people with more education.",
+    version="2.0"
 )
 
 class Industry(str, Enum):
@@ -87,8 +87,9 @@ class Occupation(str, Enum):
     EducationSupport = "Assisting occupations in education and in legal and public protection"
     CareProviders = "Care providers and public protection support occupations and student monitors, crossing guards and related occupations"
     Arts = "Professional occupations in art and culture"
-    TechArts = "Technical occupations in art, culture, sport"
+    TechArts = "Technical occupations in art, culture, and sport"
     CultureSupport = "Occupations in art, culture and sport"
+    CultureSupportOccupations = "Support occupations in art, culture and sport"
     SalesSupervisors = "Retail sales and service supervisors and specialized occupations in sales and services"
     Sales = "Occupations in sales and services"
     CustomerService = "Sales and service representatives and other customer and personal services occupations"
@@ -134,10 +135,11 @@ OCCUPATION_CODE = {
     Occupation.Arts: "27",
     Occupation.TechArts: "28",
     Occupation.CultureSupport: "29",
-    Occupation.SalesSupervisors: "30",
-    Occupation.Sales: "31",
-    Occupation.CustomerService: "32",
-    Occupation.SalesSupport: "33",
+    Occupation.CultureSupportOccupations: "30",
+    Occupation.SalesSupervisors: "31",
+    Occupation.Sales: "32",
+    Occupation.CustomerService: "33",
+    Occupation.SalesSupport: "34",
     Occupation.TradesTech: "35",
     Occupation.Trades: "36",
     Occupation.TransportOps: "37",
@@ -256,7 +258,7 @@ UNION_CODE = {
 }
 
 base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__))) 
-model_path = os.path.join(base_dir, "models", "model_v1.cbm")
+model_path = os.path.join(base_dir, "models", "model_v2.cbm")
 model = CatBoostRegressor() 
 model.load_model(model_path) 
 
@@ -264,7 +266,7 @@ model.load_model(model_path)
 def get_info():
     return {
         "app_name": "Hourly Wage Predictor",
-        "version": "1.0.0",
+        "version": "2.0",
         "model_type": "CatBoost Regressor",
         "author": "Yelly Camara"
     }
@@ -273,7 +275,7 @@ def get_info():
     **Model Disclosure:** This model predicts hourly wages based on historical trends. 
     Our analysis indicates higher variance in predictions for men and highly educated professionals.
 """)
-@app.get("/predict")
+
 def predict_one(
     occupation: Occupation = Query(
         Occupation.SeniorManagement, 
@@ -317,25 +319,29 @@ def predict_one(
     )
 ):
 
+    def as_code(value):
+        return str(int(value))
 
     input_data = {
-        "NOC_43": OCCUPATION_CODE[occupation.value],
-        "NAICS_21": INDUSTRY_CODE[industry.value],
-        "EDUC": EDUCATION_CODE[education.value],
+        "NOC_43": as_code(OCCUPATION_CODE[occupation]),
+        "NAICS_21": as_code(INDUSTRY_CODE[industry]),
+        "EDUC": as_code(EDUCATION_CODE[education]),
         "TENURE": tenure,
-        "ESTSIZE": ESTSIZE_CODE[establishmentsize.value],
-        "GENDER": GENDER_CODE[gender.value],
-        "AGE_12": AGE_CODE[age.value],
-        "PROV": PROVINCE_CODE[province.value],
-        "UNION": UNION_CODE[union.value],
-        "UHRSMAIN": usualhours * 10
+        "ESTSIZE": as_code(ESTSIZE_CODE[establishmentsize]),
+        "GENDER": as_code(GENDER_CODE[gender]),
+        "AGE_12": as_code(AGE_CODE[age]),
+        "PROV": as_code(PROVINCE_CODE[province]),
+        "UNION": as_code(UNION_CODE[union]),
+        "UHRSMAIN": usualhours * 10,
     }
     
 
-    result = model.predict(pd.DataFrame([input_data]))
-    prediction = np.expm1(result)/100 
+    #result = model.predict(pd.DataFrame([input_data]))
+    X = pd.DataFrame([input_data])[model.feature_names_]
+    result = model.predict(X)
+    prediction = np.expm1(result)
 
 
     return {
-        "Predicted Hourly Wage": f"${prediction[0]:.0f}"
+        "Predicted Hourly Wage": round(float(prediction[0]), 2), "currency": "CAD"
     }
